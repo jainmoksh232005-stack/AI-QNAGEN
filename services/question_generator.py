@@ -136,29 +136,48 @@ def _http_post_json(
         raise GenerationError("LLM backend returned non-JSON HTTP response.") from exc
 
 
+def _call_gemini_once(model: str, api_key: str, system_prompt: str, user_prompt: str) -> str:
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
+    )
+    payload = {
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+        "generationConfig": {
+            "temperature": 0.4,
+            "responseMimeType": "application/json",
+        },
+    }
+    data = _http_post_json(url, payload)
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise GenerationError("Gemini returned no candidates. Check your prompt or safety filters.")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    text = "".join(part.get("text", "") for part in parts).strip()
+    if not text:
+        raise GenerationError("Gemini returned an empty response.")
+    return text
+
+
 def _call_llm(target: LLMTarget, system_prompt: str, user_prompt: str) -> str:
     if target.provider == "gemini":
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{target.model}:generateContent?key={target.api_key}"
-        )
-        payload = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "temperature": 0.4,
-                "responseMimeType": "application/json",
-            },
-        }
-        data = _http_post_json(url, payload)
-        candidates = data.get("candidates") or []
-        if not candidates:
-            raise GenerationError("Gemini returned no candidates. Check your prompt or safety filters.")
-        parts = candidates[0].get("content", {}).get("parts", [])
-        text = "".join(part.get("text", "") for part in parts).strip()
-        if not text:
-            raise GenerationError("Gemini returned an empty response.")
-        return text
+        candidates = [target.model]
+        for fallback in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+            if fallback not in candidates:
+                candidates.append(fallback)
+        last_exc: GenerationError | None = None
+        for model_name in candidates:
+            try:
+                return _call_gemini_once(model_name, target.api_key, system_prompt, user_prompt)
+            except GenerationError as exc:
+                last_exc = exc
+                err = str(exc)
+                if "HTTP 404" in err or "HTTP 503" in err or "HTTP 429" in err:
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     if target.provider in ("groq", "openai"):
         url = f"{target.base_url}/chat/completions"

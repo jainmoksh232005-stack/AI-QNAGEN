@@ -60,7 +60,7 @@ OLLAMA_MODEL = get_setting("QNAGEN_OLLAMA_MODEL", "qwen3.5:9b")
 OLLAMA_BASE_URL = get_setting("QNAGEN_OLLAMA_BASE_URL", "http://localhost:11434")
 MAX_QUESTIONS = 15
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
