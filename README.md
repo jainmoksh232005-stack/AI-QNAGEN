@@ -1,5 +1,7 @@
 # QnaGen — AI Question Paper & Answer Key Generator
 
+**Live Showcase:** https://ai-qnagen.streamlit.app/
+
 Generate print-ready practice question papers and answer keys from study PDFs using **Streamlit**, **PyMuPDF**, and **ReportLab**, powered by **Google Gemini / Groq / OpenAI-compatible APIs** (for instant cloud deployment) or **local Ollama (`qwen3.5:9b`)** (for 100% offline privacy).
 
 ## Features
