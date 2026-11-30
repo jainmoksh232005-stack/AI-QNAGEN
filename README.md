@@ -14,6 +14,16 @@ Generate print-ready practice question papers and answer keys from study PDFs us
 - **Print-ready PDF export**: Downloads separate Question Paper and Answer Key PDFs formatted cleanly with ReportLab.
 - **Hybrid AI backend**: Automatically uses Cloud APIs (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) when deployed, or falls back to local Ollama (`qwen3.5:9b`), with a sidebar selector to switch or supply a key per session.
 
+## Screenshots
+
+| Upload & Paper Setup | Live Generation & PDF Export |
+| :---: | :---: |
+| ![QnaGen Upload and Setup](docs/screenshots/01_home_upload.png) | ![QnaGen Review and PDF Download](docs/screenshots/02_review_and_export.png) |
+
+**Sample Generated Question Paper PDF (IPU Mid-Term Pattern):**
+
+![Sample Generated IPU Mid-Term Question Paper PDF](docs/screenshots/03_sample_question_paper_pdf.png)
+
 ## Run Locally (Windows PowerShell)
 
 1. Clone the repository:
