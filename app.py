@@ -16,7 +16,11 @@ from config import (
     OLLAMA_MODEL,
 )
 from services.paper_patterns import PAPER_PATTERNS
-from services.question_generator import GenerationError, generate_questions
+from services.question_generator import (
+    GenerationError,
+    generate_questions,
+    resolve_llm_target,
+)
 from services.text_preprocessor import chunk_text, clean_text, select_study_chunks
 from services.validator import (
     QUESTION_TYPES,
@@ -32,6 +36,67 @@ st.caption(
     "Create a practice paper and answer key from your study material.",
     text_alignment="center",
 )
+
+
+def render_ai_backend_sidebar() -> dict[str, str]:
+    """Render sidebar controls to switch between Cloud APIs and local Ollama."""
+    with st.sidebar:
+        st.subheader("AI Backend")
+        provider_labels = {
+            "auto": "Auto (Cloud secret or local Ollama)",
+            "gemini": "Google Gemini API (Free tier)",
+            "groq": "Groq API (Free tier)",
+            "openai": "OpenAI-compatible API",
+            "ollama": "Local Ollama (Qwen 3.5 9B)",
+        }
+        provider = st.selectbox(
+            "Provider",
+            list(provider_labels),
+            format_func=lambda key: provider_labels[key],
+            help="Auto uses Gemini/Groq/OpenAI if configured in secrets or .env, otherwise local Ollama.",
+        )
+        override: dict[str, str] = {"provider": provider}
+        if provider == "gemini":
+            key = st.text_input("Gemini API key (optional if set in secrets)", type="password")
+            model = st.text_input("Gemini model", value=config.DEFAULT_GEMINI_MODEL)
+            if key.strip():
+                override["gemini_api_key"] = key.strip()
+            if model.strip():
+                override["gemini_model"] = model.strip()
+        elif provider == "groq":
+            key = st.text_input("Groq API key (optional if set in secrets)", type="password")
+            model = st.text_input("Groq model", value=config.DEFAULT_GROQ_MODEL)
+            if key.strip():
+                override["groq_api_key"] = key.strip()
+            if model.strip():
+                override["groq_model"] = model.strip()
+        elif provider == "openai":
+            key = st.text_input("API key (optional if set in secrets)", type="password")
+            base_url = st.text_input("Base URL", value=config.DEFAULT_OPENAI_BASE_URL)
+            model = st.text_input("Model", value=config.DEFAULT_OPENAI_MODEL)
+            if key.strip():
+                override["openai_api_key"] = key.strip()
+            if base_url.strip():
+                override["openai_base_url"] = base_url.strip()
+            if model.strip():
+                override["openai_model"] = model.strip()
+        elif provider == "ollama":
+            model = st.text_input("Ollama model", value=OLLAMA_MODEL)
+            base_url = st.text_input("Ollama URL", value=config.OLLAMA_BASE_URL)
+            if model.strip():
+                override["ollama_model"] = model.strip()
+            if base_url.strip():
+                override["ollama_base_url"] = base_url.strip()
+
+        try:
+            active = resolve_llm_target(override)
+            st.caption(f"Active: **{active.model}** via {active.display_label}")
+        except GenerationError as exc:
+            st.warning(str(exc))
+        return override
+
+
+llm_override = render_ai_backend_sidebar()
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -204,12 +269,17 @@ if submitted:
     else:
         try:
             generation_started = monotonic()
-            with st.spinner("Generating questions with local Qwen...", show_time=True):
+            target = resolve_llm_target(llm_override)
+            with st.spinner(
+                f"Generating questions with {target.model} ({target.display_label})...",
+                show_time=True,
+            ):
                 questions = generate_questions(
                     selected,
                     {kind: amount for kind, amount in type_counts.items() if amount},
                     difficulty,
                     slots=slots,
+                    llm_override=llm_override,
                 )
                 if not pattern:
                     questions.sort(key=lambda item: QUESTION_TYPES.index(item["type"]))
@@ -219,7 +289,8 @@ if submitted:
                 "draft_id": uuid4().hex,
                 "pattern": pattern,
                 "slots": slots,
-                "model": OLLAMA_MODEL,
+                "model": target.model,
+                "provider_label": target.display_label,
                 "generation_seconds": monotonic() - generation_started,
                 "source_chunks": selected,
             }
@@ -245,8 +316,9 @@ with st.container():
         model = draft.get("model")
         if model:
             elapsed = draft.get("generation_seconds")
+            provider_label = draft.get("provider_label", "local Ollama")
             timing = f" · {elapsed:.1f} seconds for the initial draft" if elapsed is not None else ""
-            st.caption(f"Generated with {model} through local Ollama{timing}")
+            st.caption(f"Generated with {model} via {provider_label}{timing}")
         st.caption(
             "Check each question and answer against your study material. "
             "Save edits before switching questions."
@@ -363,6 +435,7 @@ with st.container():
                             current["difficulty"],
                             slots=(current_slot,) if current_slot else (),
                             existing_questions=question_keys(draft["questions"]),
+                            llm_override=llm_override,
                         )
                     if show_outcomes:
                         replacement[0]["course_outcomes"] = current.get("course_outcomes", "")
